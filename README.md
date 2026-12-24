@@ -1,10 +1,26 @@
-# ingestq
+<p align="center">
+  <img src="docs/images/logo.png?raw=true" alt="ingestq Origami Stag Logo" width="130" style="border-radius: 24px;" />
+</p>
 
-Live console: [ingestq.vercel.app](https://ingestq.vercel.app)
+<h1 align="center">ingestq</h1>
 
-Asynchronous RAG document ingestion queue with PostgreSQL `FOR UPDATE SKIP LOCKED` worker leases, tiered parsing (`fast_text`, `table_struct`, `ocr_vlm_route`), SHA-256 chunk deduplication, exponential backoff with jitter, Dead-Letter Queue (DLQ) inspect/patch/replay, and atomic tombstone deletion.
+<p align="center">
+  <a href="https://ingestq.vercel.app"><img src="https://img.shields.io/badge/Live-ingestq.vercel.app-047857?style=flat-square" alt="Live Demo" /></a>
+  <a href="https://github.com/alexandrmotologa/ingestq/actions/workflows/ci.yml"><img src="https://github.com/alexandrmotologa/ingestq/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/Python-3.12-1d4ed8?style=flat-square" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/FastAPI-0.115+-047857?style=flat-square" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/PostgreSQL-SKIP%20LOCKED%20%2B%20pgvector-334155?style=flat-square" alt="PostgreSQL SKIP LOCKED and pgvector" />
+  <img src="https://img.shields.io/badge/Next.js-15-0f172a?style=flat-square" alt="Next.js 15" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" /></a>
+</p>
 
-Built with Python 3.12, FastAPI, PostgreSQL (`pgvector` + `tsvector`), SQLite WAL local fallback, Next.js 15, React 19, TypeScript, and Tailwind CSS.
+<p align="center">
+  Asynchronous RAG document ingestion queue with PostgreSQL <code>FOR UPDATE SKIP LOCKED</code> worker leases, tiered parsing (<code>fast_text</code>, <code>table_struct</code>, <code>ocr_vlm_route</code>), SHA-256 chunk deduplication, exponential backoff with full jitter, DLQ inspect/patch/replay, and atomic tombstone deletion.
+</p>
+
+<p align="center">
+  <img src="docs/images/ingestq_demo.gif" alt="ingestq live workflow demo" width="900" />
+</p>
 
 ## Why ingestq exists
 
@@ -17,6 +33,20 @@ Synchronous upload handlers that parse files, chunk text, generate embeddings, a
 - Sending simple text pages through OCR or VLM pipelines increases cost and latency unnecessarily.
 
 `ingestq` returns `202 Accepted` on intake, persists jobs to PostgreSQL (or SQLite WAL locally), and processes them in discrete, recoverable stages with full event history.
+
+## Screenshots
+
+| Queue & Stage Matrix | Dead-Letter Queue Inspector |
+| --- | --- |
+| ![Queue Console](docs/images/ingestq_queue_desktop.png) | ![DLQ Inspector](docs/images/ingestq_dlq_desktop.png) |
+
+| Event Timeline Drawer | Corpus, Dedup & Tombstone Search |
+| --- | --- |
+| ![Timeline Drawer](docs/images/ingestq_timeline_drawer.png) | ![Documents & Tombstone Search](docs/images/ingestq_documents_desktop.png) |
+
+<p align="center">
+  <img src="docs/images/ingestq_mobile.png" alt="ingestq mobile view (375x812)" width="300" />
+</p>
 
 ## Ecosystem positioning (0% overlap)
 
@@ -39,16 +69,17 @@ Each linked repository is public on GitHub and handles a distinct responsibility
 
 ## Core capabilities
 
-- Async HTTP `202 Accepted` intake with size bounds (2 MB/file, 10 files/batch), MIME/extension allowlist (`.md`, `.txt`, `.csv`, `.json`, `.pdf`), UTF-8 validation, and idempotency keys (`workspace_id + file_hash + version`).
+- Async HTTP `202 Accepted` intake with size bounds (2 MB/file, 10 files/batch), extension/MIME allowlist (`.md`, `.txt`, `.csv`, `.json`, `.pdf`), `%PDF-` magic-byte verification, UTF-8 validation, and idempotency keys (`workspace_id + doc_id + file_hash + version`).
 - Atomic worker lease claiming via PostgreSQL `FOR UPDATE SKIP LOCKED` (and `BEGIN IMMEDIATE` on SQLite WAL) with automatic crash recovery when `lease_expires_at < now()`.
-- Tiered parsing router choosing `fast_text` (`$0.000/page`), `table_struct` (`$0.0005/page`), or `ocr_vlm_route` (`$0.012/page` estimated) deterministically, with optional Gemini VLM extraction when configured and a deterministic fallback when no API key is set.
+- Concurrency guards inside `ingestq_commit_job_success` preventing mid-flight tombstoned documents from being resurrected or delayed older versions from overwriting newer active chunks.
+- Tiered parsing router choosing `fast_text` (`$0.000/page`), `table_struct` (`$0.0005/page`), or `ocr_vlm_route` (`$0.012/page` estimated) deterministically using raw numeric density, with optional Gemini VLM extraction and explicit fallback diagnostic reasons when no API key is configured.
 - Structure-safe chunking that preserves Markdown headings and table rows without splitting mid-row, paired with `SHA-256` chunk hashing (`normalized_text::section_path`).
-- Paragraph-level deduplication that reuses existing 384-dim embeddings on document updates (and flags intra-document duplicates), logging exact tokens and USD saved.
-- Exponential backoff with full jitter (`base=2s`, `max=60s`, `max_attempts=3`) for transient errors (`429`, timeouts, expired leases), and direct `dead_letter` routing for permanent errors (`corrupt_encoding`, `encrypted_file`, `corrupt_pdf`, `empty_document`).
-- DLQ inspector with structured error codes, attempt timeline, safe override patching (`force_tier`, `encoding`, `simulate_recovery`), and single/bulk replay.
-- Atomic tombstone deletion that revokes all chunks (`is_active = false`), cancels open jobs, and writes an immutable `ingestq_tombstones` audit record so revoked content disappears immediately from search.
-- Anti-SSRF outbound completion webhooks with HTTPS-only enforcement, DNS/IP validation, redirect blocking, and `X-IngestQ-Signature-256` HMAC-SHA256 signing.
-- Standalone Python worker CLI (`python -m ingestq.worker`) and serverless-safe tick/drain endpoints (`POST /api/workers/tick`, `POST /api/workers/drain`).
+- Paragraph-level deduplication reusing active 384-dim embeddings on document updates and flagging intra-document duplicates, with exact active reuse percentage (`dedup_skipped / total_chunks`) and cumulative token/USD savings across completed jobs.
+- Exponential backoff with full jitter (`base=2s`, `max=60s`, `max_attempts=3`) and live UI countdown (`Retry in Xs`) for transient errors (`429`, timeouts, expired leases), plus direct `dead_letter` routing for permanent errors (`corrupt_encoding`, `encrypted_file`, `corrupt_pdf`, `empty_document`).
+- DLQ inspector with structured error codes, remediation hints, explicit per-job encoding and parse-tier override patching (`overrides_by_job` supported on bulk replay).
+- Atomic tombstone deletion that revokes all chunks (`is_active = false`), cancels open jobs, refreshes active verification search results immediately, and writes an immutable `ingestq_tombstones` audit record.
+- Anti-SSRF outbound completion webhooks with HTTPS-only enforcement, DNS/IP validation, `trust_env=False`, redirect blocking, and `X-IngestQ-Signature-256` HMAC-SHA256 signing.
+- Standalone Python worker CLI (`python -m ingestq.worker`) and serverless-safe tick/drain endpoints (`POST /api/workers/tick`, `POST /api/workers/drain`) backed by persistent keep-alive HTTP pooling on PostgreSQL/Supabase.
 
 ## Local quick start
 
@@ -90,8 +121,8 @@ npm run build
 
 ## Storage modes
 
-- SQLite WAL (`INGESTQ_STORAGE_MODE=sqlite`): zero external setup, stored at `.ingestq/ingestq.db` (or `INGESTQ_SQLITE_PATH`). Uses `BEGIN IMMEDIATE` for atomic job claiming and cosine + FTS5/token hybrid search.
-- PostgreSQL / Supabase (`INGESTQ_STORAGE_MODE=supabase`): executes `docs/supabase_schema.sql` (`ingestq_*` tables, HNSW `pgvector` index, GIN `tsvector` index, `FOR UPDATE SKIP LOCKED` claim RPC, atomic tombstone RPC, and RLS policies). Configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`).
+- SQLite WAL (`INGESTQ_STORAGE_MODE=sqlite`): zero external setup, stored at `.ingestq/ingestq.db` (or `INGESTQ_SQLITE_PATH`). Uses `BEGIN IMMEDIATE` for atomic job claiming and cosine + token hybrid search.
+- PostgreSQL / Supabase (`INGESTQ_STORAGE_MODE=supabase`): executes `docs/supabase_schema.sql` (`ingestq_*` tables, HNSW `pgvector` index, GIN `tsvector` index, `FOR UPDATE SKIP LOCKED` claim RPC, atomic tombstone RPC, concurrency commit guard, and RLS policies). Configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`).
 
 ## Documentation
 
@@ -114,13 +145,13 @@ npm run build
 | `POST` | `/api/workers/drain` | Drain eligible queued and expired-lease jobs up to `max_jobs` |
 | `GET` | `/api/dlq` | List jobs in `dead_letter` with error metadata and retry history |
 | `POST` | `/api/dlq/{job_id}/replay` | Patch optional override config and replay a DLQ job back to `queued` |
-| `POST` | `/api/dlq/replay-bulk` | Replay multiple DLQ jobs in one request |
+| `POST` | `/api/dlq/replay-bulk` | Replay multiple DLQ jobs with per-job `overrides_by_job` |
 | `GET` | `/api/documents` | List active and tombstoned documents with dedup metrics |
 | `GET` | `/api/documents/{doc_id}/chunks` | Inspect chunks, SHA-256 hashes, reuse flags, and tombstone timestamps |
 | `DELETE` | `/api/documents/{doc_id}` | Atomically tombstone document, chunks, open jobs, and record audit entry |
 | `GET` | `/api/tombstones` | List immutable tombstone revocation audit records |
 | `POST` | `/api/search` | Hybrid vector + full-text search verifying tombstoned chunks are excluded |
-| `GET` | `/api/export` | Export audit ledger as CSV (formula-safe) or JSON |
+| `GET` | `/api/export` | Export audit ledger as CSV (formula-safe, with `active_chunks`, `last_total_chunks`, `dedup_savings_pct`) or JSON |
 
 ## License
 

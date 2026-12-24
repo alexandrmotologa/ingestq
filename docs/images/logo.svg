@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle-clip">
+      <rect x="24" y="24" width="976" height="976" rx="220" />
+    </clipPath>
+
+    <linearGradient id="cyan-optic" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f5ff" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+
+    <linearGradient id="cyan-soft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+
+    <filter id="subtle-shadow" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0f172a" flood-opacity="0.12" />
+    </filter>
+  </defs>
+
+  <!-- White Squircle Container -->
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="#ffffff" stroke="#e2e8f0" stroke-width="6" />
+
+  <g clip-path="url(#squircle-clip)">
+    <g transform="translate(512, 512)" filter="url(#subtle-shadow)">
+
+      <!-- Hexagonal Architectural Gateway -->
+      <polygon points="0,-390 338,-195 338,195 0,390 -338,195 -338,-195"
+        fill="none" stroke="#0f172a" stroke-width="38" stroke-linejoin="round" />
+
+      <polygon points="0,-352 305,-176 305,176 0,352 -305,176 -305,-176"
+        fill="none" stroke="#0284c7" stroke-width="4" opacity="0.38" stroke-dasharray="16, 12" />
+
+      <!-- Subtle geometric background chevron symbolizing layered queue tiers -->
+      <polygon points="-210,165 0,285 210,165 180,145 0,248 -180,145"
+        fill="#f1f5f9" />
+
+      <!-- Watertight solid base silhouette behind antlers, ears, head, and chest -->
+      <path d="
+        M 0,285
+        L 118,220 L 146,120 L 116,42 L 198,-12 L 222,-48 L 154,-38
+        L 106,-14 L 116,-62 L 172,-104 L 246,-132 L 268,-192 L 228,-168
+        L 202,-242 L 166,-184 L 144,-280 L 116,-202 L 88,-248 L 80,-156
+        L 54,-82 L 0,-96 L -54,-82 L -80,-156 L -88,-248 L -116,-202
+        L -144,-280 L -166,-184 L -202,-242 L -228,-168 L -268,-192
+        L -246,-132 L -172,-104 L -116,-62 L -106,-14 L -154,-38
+        L -222,-48 L -198,-12 L -116,42 L -146,120 L -118,220 Z
+      " fill="#0f172a" stroke="#0f172a" stroke-width="6" stroke-linejoin="round" />
+
+      <!-- Left Antler (tiered routing branches) -->
+      <polygon points="-54,-82 -86,-136 -116,-62" fill="#1e293b" />
+      <polygon points="-86,-136 -80,-156 -88,-248 -116,-202" fill="#334155" />
+      <polygon points="-116,-202 -144,-280 -166,-184 -102,-130" fill="#475569" />
+      <polygon points="-102,-130 -166,-184 -202,-242 -176,-156" fill="#334155" />
+      <polygon points="-116,-62 -172,-104 -246,-132 -176,-156 -86,-136" fill="#1e293b" />
+      <polygon points="-176,-156 -246,-132 -268,-192 -228,-168" fill="#475569" />
+      <!-- Subtle cyan edge highlight along inner antler fork -->
+      <polygon points="-88,-248 -106,-196 -116,-202" fill="url(#cyan-soft)" opacity="0.9" />
+      <polygon points="-144,-280 -150,-220 -166,-184" fill="url(#cyan-optic)" opacity="0.85" />
+
+      <!-- Right Antler (mirrored) -->
+      <polygon points="54,-82 86,-136 116,-62" fill="#1e293b" />
+      <polygon points="86,-136 80,-156 88,-248 116,-202" fill="#334155" />
+      <polygon points="116,-202 144,-280 166,-184 102,-130" fill="#1e293b" />
+      <polygon points="102,-130 166,-184 202,-242 176,-156" fill="#475569" />
+      <polygon points="116,-62 172,-104 246,-132 176,-156 86,-136" fill="#334155" />
+      <polygon points="176,-156 246,-132 268,-192 228,-168" fill="#1e293b" />
+      <polygon points="88,-248 106,-196 116,-202" fill="url(#cyan-soft)" opacity="0.9" />
+      <polygon points="144,-280 150,-220 166,-184" fill="url(#cyan-optic)" opacity="0.85" />
+
+      <!-- Ears -->
+      <polygon points="-106,-14 -154,-38 -222,-48 -198,-12 -116,42" fill="#1e293b" />
+      <polygon points="-122,-10 -196,-34 -182,-12 -118,16" fill="#334155" />
+      <polygon points="106,-14 154,-38 222,-48 198,-12 116,42" fill="#334155" />
+      <polygon points="122,-10 196,-34 182,-12 118,16" fill="#1e293b" />
+
+      <!-- Neck & Armored Shoulders -->
+      <polygon points="0,285 -118,220 -146,120 -82,112 0,184" fill="#1e293b" />
+      <polygon points="0,285 118,220 146,120 82,112 0,184" fill="#0f172a" />
+      <polygon points="0,285 -62,216 0,184" fill="#334155" />
+      <polygon points="0,285 62,216 0,184" fill="#1e293b" />
+      <!-- Three small stacked cyan diamond nodes on chest (queued/parsed/active tiers) -->
+      <polygon points="0,164 16,180 0,196 -16,180" fill="url(#cyan-optic)" />
+      <polygon points="0,206 11,217 0,228 -11,217" fill="#38bdf8" />
+      <polygon points="0,242 8,250 0,258 -8,250" fill="#0284c7" />
+
+      <!-- Forehead & Crown -->
+      <polygon points="0,-96 -54,-82 -106,-14 -42,-8 0,-34" fill="#334155" />
+      <polygon points="0,-96 54,-82 106,-14 42,-8 0,-34" fill="#475569" />
+      <polygon points="0,-96 42,-34 0,-34 -42,-34" fill="#1e293b" />
+
+      <!-- Cheekbones & Snout Planes -->
+      <polygon points="-106,-14 -116,42 -58,74 -42,-8" fill="#1e293b" />
+      <polygon points="106,-14 116,42 58,74 42,-8" fill="#334155" />
+      <polygon points="0,-34 -42,-8 -34,68 0,92" fill="#475569" />
+      <polygon points="0,-34 42,-8 34,68 0,92" fill="#334155" />
+      <polygon points="-116,42 -82,112 -46,120 -58,74" fill="#0f172a" />
+      <polygon points="116,42 82,112 46,120 58,74" fill="#1e293b" />
+
+      <!-- Lateral Muzzle (silver-slate, no white buck-teeth illusion) -->
+      <polygon points="-58,74 -34,68 -26,118 -46,120" fill="#64748b" />
+      <polygon points="58,74 34,68 26,118 46,120" fill="#94a3b8" />
+      <polygon points="-34,68 0,92 0,136 -26,118" fill="#334155" />
+      <polygon points="34,68 0,92 0,136 26,118" fill="#1e293b" />
+
+      <!-- Nose & Chin -->
+      <polygon points="0,84 -24,96 0,118 24,96" fill="#0b0f19" />
+      <polygon points="0,88 -12,95 0,101 12,95" fill="#475569" />
+      <polygon points="-26,118 0,136 26,118 0,152" fill="#0f172a" />
+
+      <!-- Alert Almond Eyes (slanted upward toward antlers, focused slit core) -->
+      <polygon points="-86,10 -50,24 -44,34 -76,28" fill="#0b0f19" />
+      <polygon points="-80,14 -53,24 -49,30 -72,26" fill="url(#cyan-optic)" />
+      <polygon points="-66,18 -62,19 -60,29 -64,28" fill="#0b0f19" />
+
+      <polygon points="86,10 50,24 44,34 76,28" fill="#0b0f19" />
+      <polygon points="80,14 53,24 49,30 72,26" fill="url(#cyan-optic)" />
+      <polygon points="66,18 62,19 60,29 64,28" fill="#0b0f19" />
+
+      <!-- Subtle geometric neck collar line -->
+      <polyline points="-118,220 -62,216 0,184 62,216 118,220"
+        fill="none" stroke="#0284c7" stroke-width="3" opacity="0.55" />
+
+    </g>
+  </g>
+</svg>
