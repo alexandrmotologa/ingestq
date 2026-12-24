@@ -366,7 +366,8 @@ export function DocumentsConsole() {
                             onClick={() => void handleInspect(doc)}
                             className="ops-btn ops-btn-secondary !px-2.5 !py-1.5 text-xs"
                           >
-                            Chunks
+                            <span>Chunks</span>
+                            <span className="sr-only"> for {doc.filename}</span>
                           </button>
                           {doc.status !== "tombstoned" ? (
                             <button
@@ -376,6 +377,7 @@ export function DocumentsConsole() {
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>Delete</span>
+                              <span className="sr-only"> {doc.filename}</span>
                             </button>
                           ) : null}
                         </div>

@@ -293,6 +293,7 @@ export function DlqConsole() {
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>Patch & Replay</span>
+                        <span className="sr-only"> {job.filename}</span>
                       </button>
                     </div>
                   </div>

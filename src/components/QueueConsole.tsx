@@ -657,7 +657,8 @@ export function QueueConsole() {
                             onClick={() => void openJobDrawer(job)}
                             className="ops-btn ops-btn-secondary !px-2.5 !py-1.5 text-xs"
                           >
-                            Timeline
+                            <span>Timeline</span>
+                            <span className="sr-only"> for {job.filename}</span>
                           </button>
                         </td>
                       </tr>

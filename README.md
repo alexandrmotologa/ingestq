@@ -1,5 +1,7 @@
 # ingestq
 
+Live console: [ingestq.vercel.app](https://ingestq.vercel.app)
+
 Asynchronous RAG document ingestion queue with PostgreSQL `FOR UPDATE SKIP LOCKED` worker leases, tiered parsing (`fast_text`, `table_struct`, `ocr_vlm_route`), SHA-256 chunk deduplication, exponential backoff with jitter, Dead-Letter Queue (DLQ) inspect/patch/replay, and atomic tombstone deletion.
 
 Built with Python 3.12, FastAPI, PostgreSQL (`pgvector` + `tsvector`), SQLite WAL local fallback, Next.js 15, React 19, TypeScript, and Tailwind CSS.
