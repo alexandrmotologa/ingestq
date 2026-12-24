@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckSquare, RefreshCw, RotateCcw, Square } from "lucide-react";
+import { AlertTriangle, CheckSquare, ChevronDown, RefreshCw, RotateCcw, Square } from "lucide-react";
 import {
   fetchDlqJobs,
   fetchJobs,
@@ -115,7 +115,7 @@ export function DlqConsole() {
     <div className="min-h-screen bg-[var(--bg-canvas)]">
       <NavBar backendName={backendName} dlqCount={jobs.length} />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1
@@ -252,38 +252,44 @@ export function DlqConsole() {
                     <div className="flex flex-wrap items-end gap-2.5 lg:shrink-0">
                       <label className="block text-[11px] font-medium text-[var(--ink-secondary)]">
                         Encoding override
-                        <select
-                          value={encValue}
-                          onChange={(e) =>
-                            setEncodingPatch((prev) => ({
-                              ...prev,
-                              [job.id]: e.target.value as EncodingOverride | "",
-                            }))
-                          }
-                          className="mt-1 block rounded border border-[var(--border-structural)] bg-white px-2 py-1.5 text-xs text-[var(--ink-primary)]"
-                        >
-                          <option value="">Default (UTF-8)</option>
-                          <option value="latin-1">Latin-1</option>
-                          <option value="utf-8-replace">UTF-8 Replace</option>
-                        </select>
+                        <span className="relative mt-1 block">
+                          <select
+                            value={encValue}
+                            onChange={(e) =>
+                              setEncodingPatch((prev) => ({
+                                ...prev,
+                                [job.id]: e.target.value as EncodingOverride | "",
+                              }))
+                            }
+                            className="h-[34px] w-full min-w-[138px] appearance-none rounded border border-[var(--border-structural)] bg-white pl-2.5 pr-7 text-xs leading-none text-[var(--ink-primary)] whitespace-nowrap"
+                          >
+                            <option value="">Default (UTF-8)</option>
+                            <option value="latin-1">Latin-1</option>
+                            <option value="utf-8-replace">UTF-8 Replace</option>
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-secondary)]" />
+                        </span>
                       </label>
                       <label className="block text-[11px] font-medium text-[var(--ink-secondary)]">
                         Force parse tier
-                        <select
-                          value={tierValue}
-                          onChange={(e) =>
-                            setTierPatch((prev) => ({
-                              ...prev,
-                              [job.id]: e.target.value as ParseTier | "",
-                            }))
-                          }
-                          className="mt-1 block rounded border border-[var(--border-structural)] bg-white px-2 py-1.5 text-xs text-[var(--ink-primary)]"
-                        >
-                          <option value="">Auto router</option>
-                          <option value="fast_text">Fast Text</option>
-                          <option value="table_struct">Table Struct</option>
-                          <option value="ocr_vlm_route">OCR / VLM</option>
-                        </select>
+                        <span className="relative mt-1 block">
+                          <select
+                            value={tierValue}
+                            onChange={(e) =>
+                              setTierPatch((prev) => ({
+                                ...prev,
+                                [job.id]: e.target.value as ParseTier | "",
+                              }))
+                            }
+                            className="h-[34px] w-full min-w-[126px] appearance-none rounded border border-[var(--border-structural)] bg-white pl-2.5 pr-7 text-xs leading-none text-[var(--ink-primary)] whitespace-nowrap"
+                          >
+                            <option value="">Auto router</option>
+                            <option value="fast_text">Fast Text</option>
+                            <option value="table_struct">Table Struct</option>
+                            <option value="ocr_vlm_route">OCR / VLM</option>
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-secondary)]" />
+                        </span>
                       </label>
                       <button
                         type="button"

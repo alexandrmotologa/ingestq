@@ -148,7 +148,7 @@ export function DocumentsConsole() {
     <div className="min-h-screen bg-[var(--bg-canvas)]">
       <NavBar backendName={backendName} dlqCount={dlqCount} />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1
@@ -294,7 +294,7 @@ export function DocumentsConsole() {
           ) : null}
         </section>
 
-        <section className="ops-card mt-5 overflow-hidden rounded-md">
+        <section className="ops-card mt-5 w-full min-w-0 overflow-hidden rounded-md">
           <div className="border-b border-[var(--border-structural)] px-4 py-3">
             <h2
               className="text-sm font-semibold text-[var(--ink-primary)]"
@@ -303,7 +303,7 @@ export function DocumentsConsole() {
               Documents & deduplication ledger
             </h2>
           </div>
-          <div className="overflow-x-auto">
+          <div className="w-full max-w-full overflow-x-auto">
             <table className="min-w-full border-collapse text-left text-sm">
               <thead className="bg-[var(--bg-canvas)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 <tr>
@@ -390,7 +390,7 @@ export function DocumentsConsole() {
           </div>
         </section>
 
-        <section className="ops-card mt-5 overflow-hidden rounded-md">
+        <section className="ops-card mt-5 w-full min-w-0 overflow-hidden rounded-md">
           <div className="border-b border-[var(--border-structural)] px-4 py-3">
             <h2
               className="text-sm font-semibold text-[var(--ink-primary)]"
@@ -399,7 +399,7 @@ export function DocumentsConsole() {
               Immutable tombstone revocation log
             </h2>
           </div>
-          <div className="overflow-x-auto">
+          <div className="w-full max-w-full overflow-x-auto">
             <table className="min-w-full border-collapse text-left text-sm">
               <thead className="bg-[var(--bg-canvas)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 <tr>

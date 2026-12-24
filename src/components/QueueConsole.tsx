@@ -303,7 +303,7 @@ export function QueueConsole() {
     <div className="min-h-screen bg-[var(--bg-canvas)]">
       <NavBar backendName={backendName} dlqCount={telemetry.dead_letter} />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1
@@ -534,9 +534,9 @@ export function QueueConsole() {
           </section>
         ) : null}
 
-        <section className="ops-card mt-5 overflow-hidden rounded-md">
+        <section className="ops-card mt-5 w-full min-w-0 overflow-hidden rounded-md">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-structural)] px-4 py-2.5">
-            <div className="flex items-center gap-1 overflow-x-auto">
+            <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:w-auto">
               {FILTER_TABS.map((tab) => {
                 const active = statusFilter === tab.key;
                 return (
@@ -566,7 +566,7 @@ export function QueueConsole() {
             </button>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="w-full max-w-full overflow-x-auto">
             <table className="min-w-full border-collapse text-left text-sm">
               <thead className="bg-[var(--bg-canvas)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 <tr>
