@@ -118,11 +118,16 @@ export function DocumentsConsole() {
       );
       setNotice({
         kind: "info",
-        text: `Atomically tombstoned ${res.filename} and revoked ${res.chunks_revoked} chunk(s). Re-run verification search to confirm zero ghost hits.`,
+        text: `Atomically tombstoned ${res.filename} and revoked ${res.chunks_revoked} chunk(s).${hits !== null ? " Verification search refreshed." : ""}`,
       });
       setConfirmDelete(null);
       if (inspectDoc?.doc_id === res.doc_id) setInspectDoc(null);
       await loadAll();
+      if (hits !== null && query.trim()) {
+        const refreshed = await searchCorpus(query.trim(), includeTombstoned, 10);
+        setHits(refreshed.results);
+        setSearchEngine(refreshed.search_engine);
+      }
     } catch (err) {
       setNotice({
         kind: "error",

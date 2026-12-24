@@ -143,12 +143,14 @@ export function replayDlqBulk(
   jobIds: string[],
   overrideConfig: OverrideConfig,
   simulateRecovery: boolean,
+  overridesByJob: Record<string, OverrideConfig> = {},
 ): Promise<{ replayed: string[]; skipped: string[] }> {
   return apiRequest("/api/dlq/replay-bulk", {
     method: "POST",
     body: JSON.stringify({
       job_ids: jobIds,
       override_config: overrideConfig,
+      overrides_by_job: overridesByJob,
       simulate_recovery: simulateRecovery,
     }),
   });

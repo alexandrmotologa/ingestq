@@ -456,8 +456,46 @@ DECLARE
   v_chunk jsonb;
   v_max_idx integer := -1;
   v_stale_count integer := 0;
+  v_job_version integer;
+  v_doc_status text;
+  v_doc_version integer;
 BEGIN
   PERFORM set_config('app.workspace_id', coalesce(p_workspace_id, ''), true);
+
+  SELECT j.version INTO v_job_version
+  FROM public.ingestq_jobs j
+  WHERE j.workspace_id = p_workspace_id AND j.id = p_job_id
+  FOR UPDATE;
+
+  SELECT d.status, d.version INTO v_doc_status, v_doc_version
+  FROM public.ingestq_documents d
+  WHERE d.workspace_id = p_workspace_id AND d.doc_id = p_doc_id
+  FOR UPDATE;
+
+  IF v_doc_status = 'tombstoned' THEN
+    UPDATE public.ingestq_jobs
+    SET status = 'tombstoned',
+        current_stage = 'tombstoned',
+        worker_id = NULL,
+        lease_expires_at = NULL,
+        metrics_json = coalesce(p_metrics_json, '{}'::jsonb) || jsonb_build_object('skipped_reason', 'tombstoned_mid_flight'),
+        updated_at = now()
+    WHERE workspace_id = p_workspace_id AND id = p_job_id;
+    RETURN -1;
+  END IF;
+
+  IF v_doc_status = 'active' AND v_job_version IS NOT NULL AND v_doc_version IS NOT NULL AND v_job_version < v_doc_version THEN
+    UPDATE public.ingestq_jobs
+    SET status = 'active',
+        current_stage = 'active',
+        worker_id = NULL,
+        lease_expires_at = NULL,
+        metrics_json = coalesce(p_metrics_json, '{}'::jsonb) || jsonb_build_object('skipped_reason', 'superseded_by_newer_version', 'superseded_by_version', v_doc_version),
+        completed_at = now(),
+        updated_at = now()
+    WHERE workspace_id = p_workspace_id AND id = p_job_id;
+    RETURN -1;
+  END IF;
 
   FOR v_chunk IN SELECT * FROM jsonb_array_elements(coalesce(p_chunks, '[]'::jsonb))
   LOOP

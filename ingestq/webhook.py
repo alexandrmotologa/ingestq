@@ -91,7 +91,11 @@ async def dispatch_completion_webhook(
         headers["X-IngestQ-Signature-256"] = compute_signature(secret, body)
 
     try:
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            timeout=5.0,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
             resp = await client.post(url, content=body, headers=headers)
             if 200 <= resp.status_code < 300:
                 return True, f"Delivered webhook ({resp.status_code})"

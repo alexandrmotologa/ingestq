@@ -81,6 +81,7 @@ export function QueueConsole() {
   const [selectedJob, setSelectedJob] = useState<JobRecord | null>(null);
   const [selectedEvents, setSelectedEvents] = useState<JobEvent[]>([]);
   const [drawerLoading, setDrawerLoading] = useState<boolean>(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const loadQueue = useCallback(async () => {
     try {
@@ -101,6 +102,20 @@ export function QueueConsole() {
   useEffect(() => {
     void loadQueue();
   }, [loadQueue]);
+
+  useEffect(() => {
+    const hasPendingBackoff = jobs.some(
+      (j) =>
+        j.status === "queued" &&
+        j.next_run_at &&
+        new Date(j.next_run_at).getTime() > Date.now(),
+    );
+    if (!hasPendingBackoff) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [jobs]);
 
   const openJobDrawer = useCallback(async (job: JobRecord) => {
     setSelectedJob(job);
@@ -618,7 +633,20 @@ export function QueueConsole() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--ink-secondary)]">
                           <div>{formatStageLabel(job.current_stage)}</div>
-                          {job.error_code ? (
+                          {job.status === "queued" &&
+                          job.next_run_at &&
+                          new Date(job.next_run_at).getTime() > nowMs ? (
+                            <div className="mt-0.5 font-mono text-[11px] text-[var(--status-amber)] tabular-nums">
+                              Retry in{" "}
+                              {Math.max(
+                                1,
+                                Math.ceil(
+                                  (new Date(job.next_run_at).getTime() - nowMs) / 1000,
+                                ),
+                              )}
+                              s
+                            </div>
+                          ) : job.error_code ? (
                             <div className="mt-0.5 text-[11px] text-[var(--status-crimson)]">
                               {formatErrorCode(job.error_code)}
                             </div>

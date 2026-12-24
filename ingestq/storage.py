@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sqlite3
 import threading
@@ -222,17 +223,28 @@ def compute_telemetry(
     for doc in documents:
         if doc.get("status") != "tombstoned":
             total_chunks += int(doc.get("total_chunks") or 0)
-        dedup_skipped += int(doc.get("dedup_skipped_chunks") or 0)
-        tokens_saved += int(doc.get("tokens_saved") or 0)
-        cost_saved += float(doc.get("cost_saved_usd") or 0.0)
-        parse_cost += float(doc.get("parse_cost_usd") or 0.0)
-        baseline_ocr += float(doc.get("baseline_ocr_cost_usd") or 0.0)
+            dedup_skipped += int(doc.get("dedup_skipped_chunks") or 0)
         tier = doc.get("parse_tier")
         if tier:
             tier_counts[tier] = tier_counts.get(tier, 0) + 1
 
-    denom = max(1, total_chunks + dedup_skipped)
-    dedup_pct = round((dedup_skipped / denom) * 100.0, 1) if dedup_skipped > 0 else 0.0
+    # Accumulate cumulative token and parsing cost savings across all completed jobs
+    for job in jobs:
+        if job.get("status") in {"active", "tombstoned"}:
+            metrics = job.get("metrics_json") or {}
+            if not isinstance(metrics, dict):
+                continue
+            tokens_saved += int(metrics.get("tokens_saved") or 0)
+            cost_saved += float(metrics.get("cost_saved_usd") or 0.0)
+            parse_cost += float(metrics.get("parse_cost_usd") or 0.0)
+            baseline_ocr += float(metrics.get("baseline_ocr_cost_usd") or 0.0)
+
+    # total_chunks already includes reused chunks; do not double-count dedup_skipped
+    dedup_pct = (
+        round(min(100.0, (dedup_skipped / total_chunks) * 100.0), 1)
+        if total_chunks > 0 and dedup_skipped > 0
+        else 0.0
+    )
 
     return QueueTelemetry(
         queued=counts["queued"],
@@ -668,6 +680,70 @@ class SqliteStorage:
             conn = self._connect()
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                job_row = conn.execute(
+                    "SELECT version FROM ingestq_jobs WHERE workspace_id = ? AND id = ?",
+                    (workspace_id, job_id),
+                ).fetchone()
+                doc_row = conn.execute(
+                    "SELECT status, version FROM ingestq_documents WHERE workspace_id = ? AND doc_id = ?",
+                    (workspace_id, doc_id),
+                ).fetchone()
+                if doc_row and doc_row["status"] == "tombstoned":
+                    conn.execute(
+                        """
+                        UPDATE ingestq_jobs
+                        SET status = 'tombstoned',
+                            current_stage = 'tombstoned',
+                            worker_id = NULL,
+                            lease_expires_at = NULL,
+                            metrics_json = ?,
+                            updated_at = ?
+                        WHERE workspace_id = ? AND id = ?
+                        """,
+                        (
+                            json.dumps({**metrics_json, "skipped_reason": "tombstoned_mid_flight"}),
+                            now_iso,
+                            workspace_id,
+                            job_id,
+                        ),
+                    )
+                    conn.execute("COMMIT")
+                    return -1
+                if (
+                    doc_row
+                    and job_row
+                    and doc_row["status"] == "active"
+                    and int(job_row["version"]) < int(doc_row["version"])
+                ):
+                    conn.execute(
+                        """
+                        UPDATE ingestq_jobs
+                        SET status = 'active',
+                            current_stage = 'active',
+                            worker_id = NULL,
+                            lease_expires_at = NULL,
+                            metrics_json = ?,
+                            completed_at = ?,
+                            updated_at = ?
+                        WHERE workspace_id = ? AND id = ?
+                        """,
+                        (
+                            json.dumps(
+                                {
+                                    **metrics_json,
+                                    "skipped_reason": "superseded_by_newer_version",
+                                    "superseded_by_version": int(doc_row["version"]),
+                                }
+                            ),
+                            now_iso,
+                            now_iso,
+                            workspace_id,
+                            job_id,
+                        ),
+                    )
+                    conn.execute("COMMIT")
+                    return -1
+
                 for c in chunks:
                     emb = c["embedding"]
                     emb_text = emb if isinstance(emb, str) else format_pgvector(emb)
@@ -1343,17 +1419,30 @@ class SupabaseStorage:
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
+        self._clients: dict[int, httpx.AsyncClient] = {}
+
+    def _get_client(self) -> httpx.AsyncClient:
+        loop_id = id(asyncio.get_running_loop())
+        client = self._clients.get(loop_id)
+        if client is None or client.is_closed:
+            client = httpx.AsyncClient(
+                timeout=20.0,
+                limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+                trust_env=False,
+            )
+            self._clients[loop_id] = client
+        return client
 
     async def _rpc(self, name: str, payload: dict[str, Any]) -> Any:
         endpoint = f"{self._base_url}/rest/v1/rpc/{name}"
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(endpoint, headers=self._headers, json=payload)
-            if resp.status_code >= 400:
-                detail = resp.text[:400]
-                raise RuntimeError(f"Supabase RPC {name} failed ({resp.status_code}): {detail}")
-            if not resp.text.strip():
-                return None
-            return resp.json()
+        client = self._get_client()
+        resp = await client.post(endpoint, headers=self._headers, json=payload)
+        if resp.status_code >= 400:
+            detail = resp.text[:400]
+            raise RuntimeError(f"Supabase RPC {name} failed ({resp.status_code}): {detail}")
+        if not resp.text.strip():
+            return None
+        return resp.json()
 
     async def enqueue_job(
         self,

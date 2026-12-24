@@ -192,6 +192,11 @@ async def ingest_documents(payload: IngestRequest, request: Request) -> JSONResp
                 status_code=413,
                 detail=f"File '{file_item.filename}' exceeds maximum allowed size of 2 MB.",
             )
+        if (file_item.filename.lower().endswith(".pdf") or clean_mime == "application/pdf") and not raw_bytes.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=415,
+                detail=f"File '{file_item.filename}' does not have a valid %PDF- header.",
+            )
 
         doc_id = file_item.doc_id or _derive_doc_id(file_item.filename)
         file_hash = hashlib.sha256(raw_bytes).hexdigest()
@@ -412,21 +417,26 @@ async def replay_dlq(job_id: str, payload: DlqReplayRequest, request: Request) -
 @app.post("/api/dlq/replay-bulk")
 async def replay_dlq_bulk(payload: BulkReplayRequest, request: Request) -> dict[str, Any]:
     workspace_id = _get_workspace_id(request)
-    patch = (
+    base_patch = (
         payload.override_config.model_dump(exclude_none=True)
         if payload.override_config
         else {}
     )
-    if payload.simulate_recovery:
-        patch["simulate_recovery"] = True
 
     replayed: list[str] = []
     skipped: list[str] = []
     for jid in payload.job_ids:
+        per_job = payload.overrides_by_job.get(jid)
+        job_patch = {
+            **base_patch,
+            **(per_job.model_dump(exclude_none=True) if per_job else {}),
+        }
+        if payload.simulate_recovery:
+            job_patch["simulate_recovery"] = True
         job = await _storage.replay_dlq_job(
             workspace_id=workspace_id,
             job_id=jid,
-            override_config=patch,
+            override_config=job_patch,
             clear_fault=payload.simulate_recovery,
         )
         if job:
@@ -520,8 +530,10 @@ async def export_audit_ledger(
             "version",
             "status",
             "parse_tier",
-            "total_chunks",
+            "active_chunks",
+            "last_total_chunks",
             "dedup_skipped_chunks",
+            "dedup_savings_pct",
             "tokens_saved",
             "cost_saved_usd",
             "parse_cost_usd",
@@ -531,6 +543,10 @@ async def export_audit_ledger(
         ]
     )
     for d in docs:
+        total_c = int(d.get("total_chunks") or 0)
+        skipped_c = int(d.get("dedup_skipped_chunks") or 0)
+        active_c = 0 if d.get("status") == "tombstoned" else total_c
+        dedup_pct = round(min(100.0, (skipped_c / total_c) * 100.0), 1) if total_c > 0 else 0.0
         writer.writerow(
             [
                 _csv_safe(d.get("doc_id")),
@@ -538,8 +554,10 @@ async def export_audit_ledger(
                 _csv_safe(d.get("version")),
                 _csv_safe(d.get("status")),
                 _csv_safe(d.get("parse_tier")),
-                _csv_safe(d.get("total_chunks")),
-                _csv_safe(d.get("dedup_skipped_chunks")),
+                _csv_safe(active_c),
+                _csv_safe(total_c),
+                _csv_safe(skipped_c),
+                _csv_safe(dedup_pct),
                 _csv_safe(d.get("tokens_saved")),
                 _csv_safe(d.get("cost_saved_usd")),
                 _csv_safe(d.get("parse_cost_usd")),

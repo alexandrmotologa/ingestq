@@ -147,26 +147,37 @@ def _format_json_to_text(text: str) -> str:
     return json.dumps(parsed, indent=2, ensure_ascii=False)
 
 
-def _analyze_layout(text: str, ext: str, page_count: int) -> tuple[float, int, float, float, bool]:
-    chars = len(text.strip())
+def _analyze_layout(
+    raw_text: str,
+    formatted_text: str,
+    ext: str,
+    page_count: int,
+) -> tuple[float, int, float, float, bool]:
+    chars = len(formatted_text.strip())
     chars_per_page = chars / max(1, page_count)
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    lines = [ln.strip() for ln in formatted_text.splitlines() if ln.strip()]
     table_lines = sum(
         1
         for ln in lines
         if (ln.count("|") >= 2) or (ln.count("\t") >= 2) or (ext == ".csv")
     )
-    non_ws = re.sub(r"\s+", "", text)
+    # Compute numeric density on raw text so Markdown table borders do not skew ratios
+    non_ws = re.sub(r"\s+", "", raw_text)
     digits = sum(1 for ch in non_ws if ch.isdigit())
     numeric_ratio = digits / max(1, len(non_ws))
-    control_ratio = len(_CONTROL_RE.findall(text)) / max(1, len(text))
-    has_scanned_hint = bool(_SCANNED_HINT_RE.search(text))
+    control_ratio = len(_CONTROL_RE.findall(raw_text)) / max(1, len(raw_text))
+    has_scanned_hint = bool(_SCANNED_HINT_RE.search(formatted_text))
     return chars_per_page, table_lines, numeric_ratio, control_ratio, has_scanned_hint
 
 
-async def _call_gemini_vlm(text: str, filename: str, api_key: str, model: str) -> ParsedVlmResult | None:
+async def _call_gemini_vlm(
+    text: str,
+    filename: str,
+    api_key: str,
+    model: str,
+) -> tuple[ParsedVlmResult | None, str]:
     if not api_key:
-        return None
+        return None, "missing_api_key"
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     prompt = (
         "Normalize this scanned/low-density document diagnostic into strict JSON with keys "
@@ -178,14 +189,19 @@ async def _call_gemini_vlm(text: str, filename: str, api_key: str, model: str) -
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.0},
     }
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
             resp = await client.post(url, params={"key": api_key}, json=payload)
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                return None, f"http_{resp.status_code}"
             data = resp.json()
             raw = data["candidates"][0]["content"]["parts"][0]["text"]
-            return ParsedVlmResult.model_validate_json(raw)
-    except Exception:
-        return None
+            return ParsedVlmResult.model_validate_json(raw), "ok"
+    except httpx.TimeoutException:
+        return None, "timeout"
+    except ValueError:
+        return None, "invalid_schema"
+    except Exception as exc:
+        return None, f"error_{exc.__class__.__name__}"
 
 
 async def parse_document(
@@ -202,11 +218,14 @@ async def parse_document(
     raw_bytes = base64.b64decode(raw_content_b64)
     warnings: list[str] = []
 
+    raw_metric_text = ""
     if ext == ".pdf" or mime_type == "application/pdf":
         text, page_count, pdf_warnings = _extract_pdf(raw_bytes)
+        raw_metric_text = text
         warnings.extend(pdf_warnings)
     else:
         decoded = _decode_text_bytes(raw_bytes, overrides.get("encoding"))
+        raw_metric_text = decoded
         if ext == ".csv" or mime_type == "text/csv":
             text, csv_rows = _format_csv_to_markdown(decoded)
             page_count = max(1, (csv_rows + 24) // 25)
@@ -223,6 +242,7 @@ async def parse_document(
                 f"## Scanned PDF Diagnostic ({filename})\n\n"
                 f"Zero extractable digital text across {page_count} page(s). Routed to ocr_vlm_route."
             )
+            raw_metric_text = text
             warnings.append("PDF contained no extractable text layer; routed to OCR/VLM.")
         else:
             raise ParseFailure(
@@ -232,7 +252,7 @@ async def parse_document(
             )
 
     chars_per_page, table_lines, numeric_ratio, control_ratio, has_scanned_hint = _analyze_layout(
-        text, ext, page_count
+        raw_metric_text, text, ext, page_count
     )
 
     force_tier = overrides.get("force_tier")
@@ -251,7 +271,7 @@ async def parse_document(
 
     vlm_mode = "none"
     if tier == "ocr_vlm_route":
-        vlm_result = await _call_gemini_vlm(text, filename, gemini_api_key, gemini_model)
+        vlm_result, vlm_status = await _call_gemini_vlm(text, filename, gemini_api_key, gemini_model)
         if vlm_result is not None:
             text = vlm_result.extracted_text
             vlm_mode = "gemini_live"
@@ -260,9 +280,12 @@ async def parse_document(
             )
         else:
             vlm_mode = "deterministic_fallback"
-            warnings.append(
-                "No live VLM API key configured or call unavailable; deterministic layout diagnostic emitted."
+            reason_note = (
+                "No live VLM API key configured"
+                if vlm_status == "missing_api_key"
+                else f"Live VLM call fell back ({vlm_status})"
             )
+            warnings.append(f"{reason_note}; deterministic layout diagnostic emitted.")
 
     parse_cost = round(TIER_COST_PER_PAGE[tier] * page_count, 6)
     baseline_ocr_cost = round(TIER_COST_PER_PAGE["ocr_vlm_route"] * page_count, 6)

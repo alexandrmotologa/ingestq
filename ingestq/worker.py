@@ -327,6 +327,29 @@ async def process_one_job(
         metrics_json=metrics,
         chunks=prepared_chunks,
     )
+    if stale_tombstoned == -1:
+        await storage.append_event(
+            workspace_id=workspace_id,
+            job_id=job["id"],
+            doc_id=job["doc_id"],
+            stage="commit_skipped",
+            level="warn",
+            message="Commit skipped: document was tombstoned or superseded by a newer version while processing",
+            duration_ms=max(0, total_ms - parse_ms - chunk_ms - dedup_ms),
+            metadata_json={"version": job.get("version")},
+        )
+        return {
+            "job_id": job["id"],
+            "doc_id": job["doc_id"],
+            "outcome": "commit_skipped",
+            "parse_tier": parsed.parse_tier,
+            "chunk_count": 0,
+            "dedup_skipped": 0,
+            "tokens_saved": 0,
+            "reclaimed_lease": reclaimed,
+            "stale_tombstoned": 0,
+        }
+
     await storage.append_event(
         workspace_id=workspace_id,
         job_id=job["id"],

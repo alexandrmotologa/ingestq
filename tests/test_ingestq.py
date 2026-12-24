@@ -247,3 +247,194 @@ def test_fastapi_endpoints_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyP
     r_export = client.get("/api/export?format=csv", headers=headers)
     assert r_export.status_code == 200
     assert "ops-guide" in r_export.text
+    assert "active_chunks" in r_export.text
+    assert "dedup_savings_pct" in r_export.text
+
+    # Fake executable renamed .pdf must be rejected by magic bytes check
+    r_fake_pdf = client.post(
+        "/api/ingest",
+        headers=headers,
+        json={
+            "files": [
+                {
+                    "filename": "spoofed.pdf",
+                    "mime_type": "application/pdf",
+                    "content_b64": base64.b64encode(b"MZ\x90\x00not-a-pdf").decode("ascii"),
+                }
+            ]
+        },
+    )
+    assert r_fake_pdf.status_code == 415
+
+
+def test_telemetry_dedup_math_no_double_counting() -> None:
+    from ingestq.storage import compute_telemetry
+
+    # 2 reused out of 6 total active chunks => 33.3% (not 2/8 = 25.0%)
+    docs = [
+        {
+            "doc_id": "d1",
+            "status": "active",
+            "total_chunks": 3,
+            "dedup_skipped_chunks": 2,
+            "parse_tier": "fast_text",
+        },
+        {
+            "doc_id": "d2",
+            "status": "active",
+            "total_chunks": 3,
+            "dedup_skipped_chunks": 0,
+            "parse_tier": "table_struct",
+        },
+    ]
+    jobs = [
+        {
+            "status": "active",
+            "metrics_json": {
+                "tokens_saved": 84,
+                "cost_saved_usd": 0.000011,
+                "parse_cost_usd": 0.0005,
+                "baseline_ocr_cost_usd": 0.024,
+            },
+        }
+    ]
+    tel = compute_telemetry(jobs, docs)
+    assert tel.total_chunks == 6
+    assert tel.dedup_skipped_chunks == 2
+    assert tel.dedup_savings_pct == 33.3
+    assert tel.tokens_saved == 84
+
+    # 100% reused unchanged document must report 100.0%
+    tel_full = compute_telemetry(
+        [],
+        [{"doc_id": "d1", "status": "active", "total_chunks": 3, "dedup_skipped_chunks": 3}],
+    )
+    assert tel_full.dedup_savings_pct == 100.0
+
+    # Tombstoned document must be excluded from active dedup ratio
+    docs_tomb = [
+        {"doc_id": "d1", "status": "tombstoned", "total_chunks": 3, "dedup_skipped_chunks": 2},
+        {"doc_id": "d2", "status": "active", "total_chunks": 3, "dedup_skipped_chunks": 0},
+    ]
+    tel_tomb = compute_telemetry(jobs, docs_tomb)
+    assert tel_tomb.total_chunks == 3
+    assert tel_tomb.dedup_skipped_chunks == 0
+    assert tel_tomb.dedup_savings_pct == 0.0
+
+
+async def test_commit_guard_prevents_tombstone_resurrection_and_stale_overwrite(tmp_path: Path) -> None:
+    storage = _make_storage(tmp_path)
+    settings = load_settings()
+    ws = "ws_test_guard_01"
+
+    v1_bytes = b"# Policy\n\n## Rule\nOriginal v1 retention window is 72 hours.\n"
+    v2_bytes = b"# Policy\n\n## Rule\nUpdated v2 retention window is 48 hours.\n"
+
+    await storage.enqueue_job(
+        ws, "job_v1", "policy", "policy.md", "text/markdown", "h1", 1,
+        base64.b64encode(v1_bytes).decode("ascii"), len(v1_bytes), 50, 3, "idem_v1",
+    )
+    await storage.enqueue_job(
+        ws, "job_v2", "policy", "policy.md", "text/markdown", "h2", 2,
+        base64.b64encode(v2_bytes).decode("ascii"), len(v2_bytes), 90, 3, "idem_v2",
+    )
+
+    # Process v2 first (higher priority)
+    r2 = await process_one_job(storage, settings, ws, target_job_id="job_v2")
+    assert r2 is not None and r2["outcome"] == "active"
+
+    # Delayed v1 must be skipped and must NOT overwrite v2 chunks
+    r1 = await process_one_job(storage, settings, ws, target_job_id="job_v1")
+    assert r1 is not None and r1["outcome"] == "commit_skipped"
+    chunks = await storage.list_chunks(ws, "policy")
+    assert len(chunks) == 1
+    assert "48 hours" in chunks[0]["content"]
+
+    # Enqueue v3, claim it, tombstone mid-flight, then commit must be skipped
+    v3_bytes = b"# Policy\n\n## Rule\nDeleted mid-flight v3 content.\n"
+    await storage.enqueue_job(
+        ws, "job_v3", "policy", "policy.md", "text/markdown", "h3", 3,
+        base64.b64encode(v3_bytes).decode("ascii"), len(v3_bytes), 50, 3, "idem_v3",
+    )
+    await storage.tombstone_document(ws, "policy", reason="revoked_mid_flight")
+    rc = await storage.commit_job_success(
+        ws, "job_v3", "policy", "fast_text", 1, 1, 0, 0, 0.0, 0.0, 0.012,
+        {}, [{
+            "id": "chk_v3", "chunk_index": 0, "section_path": "Policy", "content": "ghost",
+            "chunk_hash": "abc", "token_count": 1, "parse_tier": "fast_text",
+            "dedup_reused": False, "embedding": embed_text("ghost"),
+        }],
+    )
+    assert rc == -1
+    docs = await storage.list_documents(ws)
+    assert docs[0]["status"] == "tombstoned"
+
+
+def test_bulk_replay_applies_per_job_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import ingestq.server as server_mod
+
+    monkeypatch.setattr(server_mod, "_storage", _make_storage(tmp_path))
+    client = TestClient(server_mod.app)
+    headers = {"X-Workspace-Id": "ws_bulk_ov_01"}
+
+    # Seed corrupt latin-1 file that lands straight in DLQ
+    raw_latin1 = b"Caf\xe9 payroll \xa3100 settlement note."
+    r_in = client.post(
+        "/api/ingest",
+        headers=headers,
+        json={
+            "files": [
+                {
+                    "doc_id": "legacy-note",
+                    "filename": "legacy-note.txt",
+                    "mime_type": "text/plain",
+                    "content_b64": base64.b64encode(raw_latin1).decode("ascii"),
+                }
+            ],
+            "auto_drain": True,
+        },
+    )
+    assert r_in.status_code == 202
+    dlq = client.get("/api/dlq", headers=headers).json()["jobs"]
+    assert len(dlq) == 1
+    jid = dlq[0]["id"]
+
+    # Bulk replay with per-job override encoding=latin-1 succeeds on drain
+    r_bulk = client.post(
+        "/api/dlq/replay-bulk",
+        headers=headers,
+        json={
+            "job_ids": [jid],
+            "overrides_by_job": {jid: {"encoding": "latin-1"}},
+            "simulate_recovery": True,
+        },
+    )
+    assert r_bulk.status_code == 200
+    assert r_bulk.json()["replayed"] == [jid]
+
+    r_drain = client.post("/api/workers/drain", headers=headers, json={"max_jobs": 5})
+    assert r_drain.status_code == 200
+    assert r_drain.json()["results"][0]["outcome"] == "active"
+
+
+async def test_corrupt_pdf_routes_to_dlq() -> None:
+    fake_pdf_b64 = base64.b64encode(b"%PDF-1.7\ncorrupted garbage body").decode("ascii")
+    with pytest.raises(ParseFailure) as exc_info:
+        await parse_document("broken.pdf", "application/pdf", fake_pdf_b64)
+    assert exc_info.value.code == "corrupt_pdf"
+
+
+def test_raw_csv_numeric_ratio_ignores_markdown_borders() -> None:
+    import asyncio
+    import re
+
+    raw_csv = b"region,tier,uptime,latency\neu-central,enterprise,99.99,120\nus-east,standard,99.90,240\nap-south,business,99.95,180\n"
+    res = asyncio.run(parse_document("metrics.csv", "text/csv", base64.b64encode(raw_csv).decode("ascii")))
+    assert res.parse_tier == "table_struct"
+    raw_non_ws = re.sub(r"\s+", "", raw_csv.decode("utf-8"))
+    expected_raw_ratio = sum(1 for c in raw_non_ws if c.isdigit()) / len(raw_non_ws)
+    md_non_ws = re.sub(r"\s+", "", res.text)
+    md_ratio = sum(1 for c in md_non_ws if c.isdigit()) / len(md_non_ws)
+    assert res.numeric_ratio == pytest.approx(expected_raw_ratio, abs=0.001)
+    assert res.numeric_ratio > md_ratio
+    assert res.warnings == []

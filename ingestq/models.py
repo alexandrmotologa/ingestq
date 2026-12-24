@@ -78,6 +78,7 @@ class DlqReplayRequest(BaseModel):
 class BulkReplayRequest(BaseModel):
     job_ids: list[str] = Field(min_length=1, max_length=25)
     override_config: OverrideConfig | None = None
+    overrides_by_job: dict[str, OverrideConfig] = Field(default_factory=dict)
     simulate_recovery: bool = True
 
 

@@ -34,6 +34,15 @@ export function DlqConsole() {
       setSelectedIds((prev) =>
         prev.filter((id) => dlqData.jobs.some((j) => j.id === id)),
       );
+      setEncodingPatch((prev) => {
+        const next = { ...prev };
+        for (const j of dlqData.jobs) {
+          if (next[j.id] === undefined && j.error_code === "corrupt_encoding") {
+            next[j.id] = "latin-1";
+          }
+        }
+        return next;
+      });
     } catch (err) {
       setNotice({
         kind: "error",
@@ -68,14 +77,11 @@ export function DlqConsole() {
     setNotice(null);
     try {
       const patch = buildOverride(job.id);
-      if (job.error_code === "corrupt_encoding" && !patch.encoding) {
-        patch.encoding = "latin-1";
-      }
       await replayDlqJob(job.id, patch, simulateRecovery);
       await runWorkerDrain(5);
       setNotice({
         kind: "info",
-        text: `Replayed ${job.filename} with patched overrides and triggered worker drain.`,
+        text: `Replayed ${job.filename} with selected overrides and triggered worker drain.`,
       });
       await loadDlq();
     } catch (err) {
@@ -93,11 +99,15 @@ export function DlqConsole() {
     setBusy(true);
     setNotice(null);
     try {
-      const res = await replayDlqBulk(selectedIds, {}, simulateRecovery);
+      const overridesByJob: Record<string, OverrideConfig> = {};
+      for (const id of selectedIds) {
+        overridesByJob[id] = buildOverride(id);
+      }
+      const res = await replayDlqBulk(selectedIds, {}, simulateRecovery, overridesByJob);
       await runWorkerDrain(res.replayed.length + 2);
       setNotice({
         kind: "info",
-        text: `Bulk replayed ${res.replayed.length} job(s) (${res.skipped.length} skipped).`,
+        text: `Bulk replayed ${res.replayed.length} job(s) with per-job overrides (${res.skipped.length} skipped).`,
       });
       setSelectedIds([]);
       await loadDlq();
@@ -198,9 +208,7 @@ export function DlqConsole() {
           ) : (
             jobs.map((job) => {
               const checked = selectedIds.includes(job.id);
-              const encValue =
-                encodingPatch[job.id] ??
-                (job.error_code === "corrupt_encoding" ? "latin-1" : "");
+              const encValue = encodingPatch[job.id] ?? "";
               const tierValue = tierPatch[job.id] ?? "";
               return (
                 <article
