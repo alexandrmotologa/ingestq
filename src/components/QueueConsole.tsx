@@ -300,7 +300,7 @@ export function QueueConsole() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)]">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[var(--bg-canvas)]">
       <NavBar backendName={backendName} dlqCount={telemetry.dead_letter} />
 
       <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
@@ -536,7 +536,7 @@ export function QueueConsole() {
 
         <section className="ops-card mt-5 w-full min-w-0 overflow-hidden rounded-md">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-structural)] px-4 py-2.5">
-            <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:w-auto">
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-1 sm:w-auto">
               {FILTER_TABS.map((tab) => {
                 const active = statusFilter === tab.key;
                 return (

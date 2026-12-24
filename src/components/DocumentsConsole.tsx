@@ -145,7 +145,7 @@ export function DocumentsConsole() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)]">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[var(--bg-canvas)]">
       <NavBar backendName={backendName} dlqCount={dlqCount} />
 
       <main className="mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
